@@ -1,8 +1,10 @@
 import { fetchNewPrompts, generateWebApp, fetchFollowingProjects } from './api.js';
 import { createFeedItemElement, updateFeedItem, hideLoading, showLoading, showFinalError } from './ui.js';
+import { getLikedItems, isLiked, addLike, removeLike } from './liked.js';
 
 const feedContainer = document.getElementById('feed-container');
 const lockButton = document.getElementById('lock-button');
+const likeButton = document.getElementById('like-button');
 
 const MIN_AHEAD_BUFFER = 7;
 const BATCH_SIZE = 10;
@@ -14,6 +16,7 @@ let followingCursor = null; // for pagination
 let hasMoreFollowedProjects = true; // to know if we should keep fetching
 let processedProjectIds = new Set(); // for preventing duplicates
 let isScrollLocked = false;
+let currentFeedMode = 'main'; // 'main' or 'liked'
 
 function setupLockButton() {
     if (!lockButton) return;
@@ -30,6 +33,142 @@ function setupLockButton() {
             feedContainer.style.overflowY = 'scroll';
         }
     });
+}
+
+function getCurrentFeedItem() {
+    const currentItemIndex = Math.round(feedContainer.scrollTop / window.innerHeight);
+    return feedContainer.children[currentItemIndex];
+}
+
+function updateLikeButtonState() {
+    if (!likeButton) return;
+
+    if (currentFeedMode === 'liked') {
+        likeButton.textContent = '📚';
+        likeButton.classList.add('liked-feed-active');
+        likeButton.classList.remove('liked');
+        likeButton.title = "Right-click to return to main feed";
+        return;
+    }
+
+    likeButton.classList.remove('liked-feed-active');
+    likeButton.title = "Like (Left-click) / Toggle Liked Feed (Right-click)";
+
+    const currentItem = getCurrentFeedItem();
+    if (!currentItem) {
+        likeButton.textContent = '♡';
+        likeButton.classList.remove('liked');
+        return;
+    }
+
+    const itemId = currentItem.dataset.itemId;
+    if (isLiked(itemId)) {
+        likeButton.textContent = '❤️';
+        likeButton.classList.add('liked');
+    } else {
+        likeButton.textContent = '♡';
+        likeButton.classList.remove('liked');
+    }
+}
+
+function handleLikeClick() {
+    if (currentFeedMode === 'liked') return; // Can't like/unlike in liked feed
+
+    const currentItem = getCurrentFeedItem();
+    if (!currentItem || !currentItem.dataset.likeData) return;
+
+    const itemId = currentItem.dataset.itemId;
+    const itemData = JSON.parse(currentItem.dataset.likeData);
+
+    if (isLiked(itemId)) {
+        removeLike(itemId);
+    } else {
+        addLike(itemData);
+    }
+    updateLikeButtonState();
+}
+
+async function handleFeedToggle(e) {
+    e.preventDefault();
+    if (isFetching) return;
+
+    if (currentFeedMode === 'main') {
+        await showLikedFeed();
+    } else {
+        await showMainFeed();
+    }
+}
+
+async function showLikedFeed() {
+    currentFeedMode = 'liked';
+    console.log('Switching to liked feed.');
+    isFetching = true; // Prevent main feed logic
+    feedContainer.removeEventListener('scroll', handleScroll);
+
+    feedContainer.innerHTML = '';
+    showLoading('Loading your liked items...');
+
+    const likedItems = getLikedItems().reverse(); // Show most recent likes first
+    if (likedItems.length === 0) {
+        const emptyState = document.createElement('div');
+        emptyState.className = 'feed-item';
+        emptyState.innerHTML = `<div class="feed-item-content" style="justify-content: center; align-items: center; text-align: center; padding: 20px; font-family: sans-serif;">
+            <h2>No Liked Items Yet</h2>
+            <p>In the main feed, left-click the heart icon (♡) to save an item here.</p>
+            <p>Right-click the book icon (📚) to return to the main feed.</p>
+        </div>`;
+        feedContainer.appendChild(emptyState);
+    } else {
+        for (const likedItem of likedItems) {
+            const { prompt, htmlContent, project, author } = likedItem;
+            const itemElement = createFeedItemElement(author, project);
+            updateFeedItem(itemElement, prompt, htmlContent, project, author);
+        }
+    }
+    
+    feedContainer.scrollTop = 0; // Scroll to top
+    hideLoading();
+    updateLikeButtonState();
+}
+
+async function showMainFeed() {
+    currentFeedMode = 'main';
+    console.log('Switching to main feed.');
+    showLoading('Returning to main feed...');
+    feedContainer.innerHTML = '';
+
+    // Reset state for main feed
+    itemsQueue = [];
+    followingCursor = null;
+    hasMoreFollowedProjects = true;
+    processedProjectIds.clear();
+    isFetching = false;
+
+    // Re-initialize
+    await fetchAndQueueItems();
+
+    if (itemsQueue.length === 0) {
+        showFinalError('Could not generate feed. Please try again later.');
+        return;
+    }
+
+    const initialItemsCount = Math.min(MIN_AHEAD_BUFFER, itemsQueue.length);
+    const initialPromises = [];
+    for (let i = 0; i < initialItemsCount; i++) {
+        initialPromises.push(createAndAppendItem());
+    }
+    await Promise.all(initialPromises);
+    
+    feedContainer.scrollTop = 0;
+    hideLoading();
+    feedContainer.addEventListener('scroll', handleScroll, { passive: true });
+    updateLikeButtonState();
+}
+
+function setupLikeButton() {
+    if (!likeButton) return;
+    likeButton.addEventListener('click', handleLikeClick);
+    likeButton.addEventListener('contextmenu', handleFeedToggle);
 }
 
 async function fetchAndQueueItems() {
@@ -121,7 +260,7 @@ async function createAndAppendItem() {
         const prompt = item.data;
         const itemElement = createFeedItemElement(user, null);
         const htmlContent = await generateWebApp(prompt);
-        updateFeedItem(itemElement, prompt, htmlContent);
+        updateFeedItem(itemElement, prompt, htmlContent, null, user);
     } else if (item.type === 'project') {
         const projectData = item.data;
         const author = projectData.project.created_by;
@@ -132,12 +271,13 @@ async function createAndAppendItem() {
         const prompt = projectData.site.prompt.text;
         const htmlContent = await generateWebApp(prompt);
         
-        updateFeedItem(itemElement, prompt, htmlContent);
+        updateFeedItem(itemElement, prompt, htmlContent, project, author);
     }
 }
 
 async function handleScroll() {
-    if (isFetching || isScrollLocked) return;
+    updateLikeButtonState();
+    if (isFetching || isScrollLocked || currentFeedMode !== 'main') return;
 
     const totalItems = feedContainer.children.length;
     const currentItemIndex = Math.round(feedContainer.scrollTop / window.innerHeight);
@@ -157,6 +297,7 @@ async function handleScroll() {
 
 async function main() {
     setupLockButton();
+    setupLikeButton();
     try {
         user = await websim.getUser();
         if (user) {
@@ -184,6 +325,7 @@ async function main() {
     await Promise.all(initialPromises);
     
     hideLoading();
+    updateLikeButtonState();
 
     feedContainer.addEventListener('scroll', handleScroll, { passive: true });
 }

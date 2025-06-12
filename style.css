@@ -135,11 +135,17 @@ html, body {
     100% { transform: rotate(360deg); }
 }
 
-#lock-button {
+#top-right-controls {
     position: fixed;
     top: 20px;
     right: 20px;
     z-index: 1001;
+    display: flex;
+    gap: 10px;
+}
+
+#like-button,
+#lock-button {
     background-color: rgba(0, 0, 0, 0.5);
     color: white;
     border: 1px solid rgba(255, 255, 255, 0.2);
@@ -153,13 +159,24 @@ html, body {
     display: flex;
     justify-content: center;
     align-items: center;
-    transition: background-color 0.2s, transform 0.2s;
+    transition: all 0.2s ease-in-out;
 }
 
+#like-button:hover,
 #lock-button:hover {
     background-color: rgba(0, 0, 0, 0.7);
+    transform: scale(1.1);
 }
 
 #lock-button.locked {
     background-color: #3498db;
+}
+
+#like-button.liked {
+    color: #ff4d4d; /* Red color for the heart */
+}
+
+#like-button.liked-feed-active {
+    background-color: #3498db;
+    border-color: #5dade2;
 }

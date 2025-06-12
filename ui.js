@@ -73,12 +73,22 @@ export function createFeedItemElement(user, project) {
     return itemContent;
 }
 
-export function updateFeedItem(item, prompt, htmlContent) {
+export function updateFeedItem(item, prompt, htmlContent, project = null, author = null) {
     const promptInfo = item.querySelector('.prompt-info');
     const iframe = item.querySelector('.sandbox-frame');
 
     if (iframe && htmlContent) {
         iframe.srcdoc = htmlContent;
+
+        // Store data for liking on the parent .feed-item element
+        const feedItemContainer = item.parentElement;
+        if (feedItemContainer) {
+            const dataToStore = { prompt, htmlContent, project, author };
+            feedItemContainer.dataset.likeData = JSON.stringify(dataToStore);
+            // Use project ID for projects, prompt text for generated items as a unique key
+            feedItemContainer.dataset.itemId = project ? project.id : prompt;
+        }
+
         if (promptInfo && prompt) {
             promptInfo.dataset.fullText = prompt;
             // Reset state for recycled elements
