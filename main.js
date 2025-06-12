@@ -2,6 +2,7 @@ import { fetchNewPrompts, generateWebApp, fetchFollowingProjects } from './api.j
 import { createFeedItemElement, updateFeedItem, hideLoading, showLoading, showFinalError } from './ui.js';
 
 const feedContainer = document.getElementById('feed-container');
+const lockButton = document.getElementById('lock-button');
 
 const MIN_AHEAD_BUFFER = 7;
 const BATCH_SIZE = 10;
@@ -12,6 +13,24 @@ let user = null;
 let followingCursor = null; // for pagination
 let hasMoreFollowedProjects = true; // to know if we should keep fetching
 let processedProjectIds = new Set(); // for preventing duplicates
+let isScrollLocked = false;
+
+function setupLockButton() {
+    if (!lockButton) return;
+
+    lockButton.addEventListener('click', () => {
+        isScrollLocked = !isScrollLocked;
+        if (isScrollLocked) {
+            lockButton.textContent = '🔐';
+            lockButton.classList.add('locked');
+            feedContainer.style.overflowY = 'hidden';
+        } else {
+            lockButton.textContent = '🔒';
+            lockButton.classList.remove('locked');
+            feedContainer.style.overflowY = 'scroll';
+        }
+    });
+}
 
 async function fetchAndQueueItems() {
     if (isFetching) return;
@@ -118,7 +137,7 @@ async function createAndAppendItem() {
 }
 
 async function handleScroll() {
-    if (isFetching) return;
+    if (isFetching || isScrollLocked) return;
 
     const totalItems = feedContainer.children.length;
     const currentItemIndex = Math.round(feedContainer.scrollTop / window.innerHeight);
@@ -137,6 +156,7 @@ async function handleScroll() {
 }
 
 async function main() {
+    setupLockButton();
     try {
         user = await websim.getUser();
         if (user) {
