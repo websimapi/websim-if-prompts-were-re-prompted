@@ -161,6 +161,41 @@ Ensure the CSS makes the content fill the available space and is visually appeal
 The JavaScript should make the experience interactive and engaging.
 Keep the code concise and creative. Do not use external libraries or assets.
 
+IMPORTANT: If you use <img> tags, you must implement a fallback mechanism for broken images.
+1. Give each <img> tag a unique id (e.g., id="image-1").
+2. Add an onerror attribute to each <img> tag. The onerror should call a function, e.g., handleImageError(this).
+3. Provide a descriptive alt tag for each image. This will be used as a prompt to generate a replacement.
+4. In your <script> tag, implement the handleImageError function. This function should send a message to the parent window: \`window.parent.postMessage({ type: 'request-image', prompt: imageElement.alt, imageId: imageElement.id }, '*')\`.
+5. Also in your <script>, add an event listener for messages from the parent: \`window.addEventListener('message', (event) => { ... });\`.
+6. This listener should check for \`event.data.type === 'image-generated'\`. If so, it should find the image by its ID (\`document.getElementById(event.data.imageId)\`) and set its src to \`event.data.imageUrl\`.
+
+Example of an image tag: <img src="some-url.jpg" alt="A beautiful sunset" id="image-1" onerror="handleImageError(this)">
+
+Example of the script logic to include:
+<script>
+function handleImageError(img) {
+  // To prevent infinite loops if the generated image also fails.
+  if (img.dataset.retried) return;
+  img.dataset.retried = 'true';
+
+  window.parent.postMessage({
+    type: 'request-image',
+    prompt: img.alt || 'A random beautiful image',
+    imageId: img.id
+  }, '*');
+}
+
+window.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'image-generated' && event.data.imageId) {
+    const imgElement = document.getElementById(event.data.imageId);
+    if (imgElement) {
+      imgElement.src = event.data.imageUrl;
+    }
+  }
+});
+// ... your other script code
+</script>
+
 Respond ONLY with a JSON object following this schema: { "html": "<your single file html content>" }`,
             }, {
                 role: 'user',

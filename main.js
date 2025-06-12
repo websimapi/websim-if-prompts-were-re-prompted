@@ -169,3 +169,39 @@ async function main() {
 }
 
 main();
+
+window.addEventListener('message', async (event) => {
+    // We can't reliably check origin for srcdoc iframes, so we proceed with caution,
+    // but the check for message type provides some security.
+    if (event.data && event.data.type === 'request-image') {
+        const { prompt, imageId } = event.data;
+        
+        if (!imageId) {
+            console.error('Received image request without an imageId.');
+            return;
+        }
+
+        console.log(`Received request to generate image for prompt: "${prompt}" (imageId: ${imageId})`);
+
+        const sourceIframeWindow = event.source;
+
+        try {
+            const aspectRatio = window.innerWidth > window.innerHeight ? "16:9" : "9:16";
+            const result = await websim.imageGen({
+                prompt: prompt || 'a stunning, high-quality, vibrant image',
+                aspect_ratio: aspectRatio,
+            });
+
+            console.log(`Generated new image: ${result.url}`);
+
+            sourceIframeWindow.postMessage({
+                type: 'image-generated',
+                imageUrl: result.url,
+                imageId: imageId
+            }, '*');
+
+        } catch (e) {
+            console.error('Failed to generate replacement image:', e);
+        }
+    }
+});
