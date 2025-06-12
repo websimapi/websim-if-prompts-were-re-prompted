@@ -173,35 +173,68 @@ main();
 window.addEventListener('message', async (event) => {
     // We can't reliably check origin for srcdoc iframes, so we proceed with caution,
     // but the check for message type provides some security.
-    if (event.data && event.data.type === 'request-image') {
-        const { prompt, imageId } = event.data;
-        
-        if (!imageId) {
-            console.error('Received image request without an imageId.');
-            return;
-        }
+    if (!event.data || !event.data.type) return;
 
-        console.log(`Received request to generate image for prompt: "${prompt}" (imageId: ${imageId})`);
+    const { type, payload, requestId, prompt, imageId } = event.data;
+    const sourceIframeWindow = event.source;
 
-        const sourceIframeWindow = event.source;
+    switch (type) {
+        case 'request-image':
+            if (!imageId) {
+                console.error('Received image request without an imageId.');
+                return;
+            }
 
-        try {
-            const aspectRatio = window.innerWidth > window.innerHeight ? "16:9" : "9:16";
-            const result = await websim.imageGen({
-                prompt: prompt || 'a stunning, high-quality, vibrant image',
-                aspect_ratio: aspectRatio,
-            });
+            console.log(`Received request to generate image for prompt: "${prompt}" (imageId: ${imageId})`);
 
-            console.log(`Generated new image: ${result.url}`);
+            try {
+                const aspectRatio = window.innerWidth > window.innerHeight ? "16:9" : "9:16";
+                const result = await websim.imageGen({
+                    prompt: prompt || 'a stunning, high-quality, vibrant image',
+                    aspect_ratio: aspectRatio,
+                });
 
-            sourceIframeWindow.postMessage({
-                type: 'image-generated',
-                imageUrl: result.url,
-                imageId: imageId
-            }, '*');
+                console.log(`Generated new image: ${result.url}`);
 
-        } catch (e) {
-            console.error('Failed to generate replacement image:', e);
-        }
+                sourceIframeWindow.postMessage({
+                    type: 'image-generated',
+                    imageUrl: result.url,
+                    imageId: imageId
+                }, '*');
+
+            } catch (e) {
+                console.error('Failed to generate replacement image:', e);
+            }
+            break;
+
+        case 'request-llm':
+            if (!payload || !payload.messages || !requestId) {
+                console.error('Received invalid LLM request.', event.data);
+                return;
+            }
+    
+            console.log(`Received LLM request with requestId: ${requestId}`);
+    
+            try {
+                // Ensure payload is safe, e.g. only contains `messages`
+                const completion = await websim.chat.completions.create({
+                    messages: payload.messages,
+                });
+                
+                sourceIframeWindow.postMessage({
+                    type: 'llm-response',
+                    response: completion.content,
+                    requestId: requestId
+                }, '*');
+    
+            } catch (e) {
+                console.error('Failed to get LLM completion:', e);
+                sourceIframeWindow.postMessage({
+                    type: 'llm-error',
+                    error: e.message,
+                    requestId: requestId
+                }, '*');
+            }
+            break;
     }
 });

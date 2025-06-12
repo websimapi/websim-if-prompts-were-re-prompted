@@ -150,31 +150,59 @@ export async function fetchFollowingProjects(currentUser, count, afterCursor = n
 export async function generateWebApp(prompt) {
     try {
         console.log(`Generating web app for prompt: "${prompt}"`);
-        const completion = await websim.chat.completions.create({
-            messages: [{
-                role: 'system',
-                content: `You are an expert web developer specializing in creating single-file, interactive web experiences.
+        
+        const aiKeywords = ['ai', 'llm', 'language model'];
+        const promptContainsAIKeywords = aiKeywords.some(keyword => prompt.toLowerCase().includes(keyword));
+
+        let systemInstructions = `You are an expert web developer specializing in creating single-file, interactive web experiences.
 Generate a complete, self-contained HTML document based on the user's prompt.
 The HTML should include all necessary CSS within a <style> tag and all JavaScript within a <script> tag.
 Do NOT include <html>, <head>, or <body> tags. The code you generate will be placed inside the body of an iframe.
 Ensure the CSS makes the content fill the available space and is visually appealing. Use modern CSS like flexbox or grid.
 The JavaScript should make the experience interactive and engaging.
-Keep the code concise and creative. Do not use external libraries or assets.
+Keep the code concise and creative. Do not use external libraries or assets.`;
 
-IMPORTANT: If you use <img> tags, you must implement a fallback mechanism for broken images.
-1. Give each <img> tag a unique id (e.g., id="image-1").
-2. Add an onerror attribute to each <img> tag. The onerror should call a function, e.g., handleImageError(this).
-3. Provide a descriptive alt tag for each image. This will be used as a prompt to generate a replacement.
-4. In your <script> tag, implement the handleImageError function. This function should send a message to the parent window: \`window.parent.postMessage({ type: 'request-image', prompt: imageElement.alt, imageId: imageElement.id }, '*')\`.
-5. Also in your <script>, add an event listener for messages from the parent: \`window.addEventListener('message', (event) => { ... });\`.
-6. This listener should check for \`event.data.type === 'image-generated'\`. If so, it should find the image by its ID (\`document.getElementById(event.data.imageId)\`) and set its src to \`event.data.imageUrl\`.
+        const unifiedScriptInstructions = `
+Your script can communicate with the parent window to request services like image generation or language model completions. Below is a template for a robust message handler.
 
-Example of an image tag: <img src="some-url.jpg" alt="A beautiful sunset" id="image-1" onerror="handleImageError(this)">
+\`\`\`javascript
+// --- Start of script template ---
 
-Example of the script logic to include:
-<script>
+// Use a Map to track callbacks for LLM requests
+const llmCallbacks = new Map();
+
+// Unified message handler
+window.addEventListener('message', (event) => {
+  const { type, requestId, response, error, imageId, imageUrl } = event.data || {};
+
+  // Handler for LLM responses
+  if ((type === 'llm-response' || type === 'llm-error') && requestId && llmCallbacks.has(requestId)) {
+    const callback = llmCallbacks.get(requestId);
+    if (type === 'llm-response') {
+      callback(null, response); // Node.js-style callback: (error, data)
+    } else {
+      callback(error, null);
+    }
+    llmCallbacks.delete(requestId); // Clean up
+    return;
+  }
+
+  // Handler for generated images
+  if (type === 'image-generated' && imageId) {
+    const imgElement = document.getElementById(imageId);
+    if (imgElement) {
+      imgElement.src = imageUrl;
+    }
+    return;
+  }
+});
+
+/**
+ * Handles errors for <img> tags. Call this with onerror="handleImageError(this)".
+ * This function requests a new image from the parent window using the image's alt text as a prompt.
+ */
 function handleImageError(img) {
-  // To prevent infinite loops if the generated image also fails.
+  // Prevent infinite loops if the generated image also fails
   if (img.dataset.retried) return;
   img.dataset.retried = 'true';
 
@@ -185,18 +213,58 @@ function handleImageError(img) {
   }, '*');
 }
 
-window.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'image-generated' && event.data.imageId) {
-    const imgElement = document.getElementById(event.data.imageId);
-    if (imgElement) {
-      imgElement.src = event.data.imageUrl;
-    }
-  }
-});
-// ... your other script code
-</script>
+/**
+ * Calls a language model with a conversation history.
+ * @param {Array<Object>} messages - An array of message objects (e.g., [{ role: 'user', content: 'Hi' }]).
+ * @param {Function} callback - A function to call with the result, in the form (error, responseText).
+ */
+function callLlm(messages, callback) {
+  const requestId = 'llm-' + Date.now() + '-' + Math.random();
+  llmCallbacks.set(requestId, callback);
+  window.parent.postMessage({
+    type: 'request-llm',
+    payload: { messages },
+    requestId: requestId,
+  }, '*');
+}
 
-Respond ONLY with a JSON object following this schema: { "html": "<your single file html content>" }`,
+// --- End of script template ---
+// ... Your application-specific code goes here ...
+\`\`\`
+`;
+
+        if (promptContainsAIKeywords) {
+            systemInstructions += `
+This prompt involves AI. You have access to a language model. Please use the \`callLlm\` helper function from the template below to build your application.`;
+            systemInstructions += unifiedScriptInstructions;
+        } else {
+            systemInstructions += `
+IMPORTANT: If you use <img> tags, use the \`handleImageError\` function from the template below to handle broken images.`;
+            systemInstructions += unifiedScriptInstructions;
+        }
+
+        systemInstructions += `
+Example of an image tag: <img src="some-url.jpg" alt="A beautiful sunset" id="image-1" onerror="handleImageError(this)">
+
+Example of using the LLM:
+\`\`\`javascript
+const conversation = [{ role: 'system', content: 'You are a cat.' }];
+function talkToCat(whatToSay) {
+    conversation.push({ role: 'user', content: whatToSay });
+    callLlm(conversation, (err, response) => {
+        if (err) { console.error(err); return; }
+        conversation.push({ role: 'assistant', content: response });
+        // update UI with 'response'
+    });
+}
+\`\`\`
+
+Respond ONLY with a JSON object following this schema: { "html": "<your single file html content>" }`;
+
+        const completion = await websim.chat.completions.create({
+            messages: [{
+                role: 'system',
+                content: systemInstructions,
             }, {
                 role: 'user',
                 content: prompt,
