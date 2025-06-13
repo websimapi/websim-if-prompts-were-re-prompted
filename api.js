@@ -152,13 +152,83 @@ export async function generateWebApp(prompt, existingHtml = null) {
         console.log(`Generating web app for prompt: "${prompt}"`);
         
         const aiKeywords = ['ai', 'llm', 'language model'];
-        const ttsKeywords = ['tts', 'text to speech', 'speak', 'voice', 'narrate', 'read aloud', 'audiobook'];
-        const multiplayerKeywords = ['multiplayer', 'realtime', 'shared', 'together', 'co-op', 'versus'];
+        const ttsKeywords = ['tts', 'text to speech'];
+        const multiplayerKeywords = ['multiplayer', 'realtime'];
         
         const promptContainsAIKeywords = aiKeywords.some(keyword => prompt.toLowerCase().includes(keyword));
         const promptContainsTTSKeywords = ttsKeywords.some(keyword => prompt.toLowerCase().includes(keyword));
         const promptContainsMultiplayerKeywords = multiplayerKeywords.some(keyword => prompt.toLowerCase().includes(keyword));
 
+        const multiplayerScriptInstructions = `
+You have access to a multiplayer API via the global \`WebsimSocket\` object. Here's a guide to its functionality:
+
+**Core Concepts:**
+- \`room.roomState\`: A shared object for all players, ideal for world state (e.g., item positions).
+- \`room.presence\`: Per-player state (e.g., cursor position, health). Each client owns its presence.
+- \`room.peers\`: An object containing info about all connected players (username, avatarUrl).
+
+**Getting Started:**
+\`\`\`javascript
+const room = new WebsimSocket();
+await room.initialize();
+
+// Your client ID
+console.log('My client ID:', room.clientId);
+
+// Your own info
+console.log('My info:', room.peers[room.clientId]);
+\`\`\`
+
+**Synchronizing State:**
+1.  **Your State (Presence):**
+    -   To broadcast your state: \`room.updatePresence({ x: 100, y: 100, status: 'ready' });\`
+    -   To listen for changes from anyone:
+        \`\`\`javascript
+        room.subscribePresence((allPlayersPresence) => {
+            // Re-render all players based on the new presence data
+            // For example, to get your own updated presence:
+            const myPresence = allPlayersPresence[room.clientId];
+        });
+        \`\`\`
+
+2.  **Shared State (Room State):**
+    -   To update shared state (only what you provide is merged): \`room.updateRoomState({ worldObjects: { 'rock-1': { x: 50, y: 50 } } });\`
+    -   To delete an item, set its key to \`null\`: \`room.updateRoomState({ worldObjects: { 'rock-1': null } });\`
+    -   To listen for shared state changes:
+        \`\`\`javascript
+        room.subscribeRoomState((currentRoomState) => {
+            // Re-render the world based on the new room state
+        });
+        \`\`\`
+
+3.  **Affecting Other Players (Requesting Updates):**
+    You can't directly change another player's state. You must request they change it.
+    -   **Sender:** \`room.requestPresenceUpdate('other-client-id', { type: 'TAKE_DAMAGE', amount: 10 });\`
+    -   **Receiver:**
+        \`\`\`javascript
+        room.subscribePresenceUpdateRequests((updateRequest, fromClientId) => {
+            if (updateRequest.type === 'TAKE_DAMAGE') {
+                const myCurrentPresence = room.presence[room.clientId];
+                room.updatePresence({ health: myCurrentPresence.health - updateRequest.amount });
+            }
+        });
+        \`\`\`
+
+**Ephemeral Events (e.g., Sound Effects):**
+Use for things that don't need to be synchronized state.
+-   **Sending:** \`room.send({ type: 'explosion', x: 100, y: 100 });\`
+-   **Receiving:**
+    \`\`\`javascript
+    room.onmessage = (event) => {
+        const { data, clientId } = event; // data is what you sent, clientId is the sender
+        if (data.type === 'explosion') {
+            // create an explosion effect at data.x, data.y
+        }
+    };
+    \`\`\`
+
+Remember to make your multiplayer experience simple and clear. Often, just sharing cursor positions via \`room.updatePresence\` is a great start.
+`;
         let systemInstructions;
         if (existingHtml) {
             systemInstructions = `You are an expert web developer specializing in modifying existing single-file, interactive web experiences.
