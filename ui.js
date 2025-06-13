@@ -1,5 +1,13 @@
+import { state } from './state.js';
+import { getLikedItems, isLiked, addLike, removeLike } from './liked.js';
+
 const feedContainer = document.getElementById('feed-container');
+const likedFeedContainer = document.getElementById('liked-feed-container');
 const loadingIndicator = document.getElementById('loading');
+const lockButton = document.getElementById('lock-button');
+const likeButton = document.getElementById('like-button');
+const controlsContainer = document.getElementById('top-right-controls');
+const toggleControlsButton = document.getElementById('toggle-controls-button');
 
 export function createFeedItemElement(user, project, targetContainer) {
     const itemContent = document.createElement('div');
@@ -76,18 +84,26 @@ export function createFeedItemElement(user, project, targetContainer) {
     }
 
     targetContainer.appendChild(containerElement);
-    return itemContent;
+    const itemElement = containerElement;
+    const regenerateButtonElement = itemElement.querySelector('.regenerate-button');
+    const promptInfoElement = itemElement.querySelector('.prompt-info');
+    
+    return {
+        itemElement: itemContent,
+        regenerateButton: regenerateButtonElement,
+        promptInfoElement,
+        iframe: itemElement.querySelector('.sandbox-frame'),
+    };
 }
 
-export function updateFeedItem(item, prompt, htmlContent, project = null, author = null) {
-    const promptInfo = item.querySelector('.prompt-info');
-    const iframe = item.querySelector('.sandbox-frame');
+export function updateFeedItem(elements, prompt, htmlContent, project = null, author = null) {
+    const { itemElement, iframe, promptInfoElement } = elements;
 
     if (iframe && htmlContent) {
         iframe.srcdoc = htmlContent;
 
         // Store data for liking on the parent .feed-item element
-        const feedItemContainer = item.parentElement;
+        const feedItemContainer = itemElement.parentElement;
         if (feedItemContainer) {
             const dataToStore = { prompt, htmlContent, project, author };
             feedItemContainer.dataset.likeData = JSON.stringify(dataToStore);
@@ -95,30 +111,30 @@ export function updateFeedItem(item, prompt, htmlContent, project = null, author
             feedItemContainer.dataset.itemId = project ? project.id : prompt;
         }
 
-        if (promptInfo && prompt) {
-            promptInfo.dataset.fullText = prompt;
+        if (promptInfoElement && prompt) {
+            promptInfoElement.dataset.fullText = prompt;
             // Reset state for recycled elements
-            promptInfo.classList.remove('expanded', 'expandable');
+            promptInfoElement.classList.remove('expanded', 'expandable');
 
             if (prompt.length > 512) {
                 const truncatedText = prompt.substring(0, 512) + '...';
-                promptInfo.textContent = truncatedText;
-                promptInfo.dataset.truncatedText = truncatedText;
-                promptInfo.classList.add('expandable');
+                promptInfoElement.textContent = truncatedText;
+                promptInfoElement.dataset.truncatedText = truncatedText;
+                promptInfoElement.classList.add('expandable');
             } else {
-                promptInfo.textContent = prompt;
+                promptInfoElement.textContent = prompt;
             }
-        } else if (promptInfo) {
-            promptInfo.textContent = ''; // Hide if no prompt
+        } else if (promptInfoElement) {
+            promptInfoElement.textContent = ''; // Hide if no prompt
         }
     } else {
-        item.style.backgroundColor = '#333';
+        itemElement.style.backgroundColor = '#333';
         if (iframe) {
             iframe.srcdoc = `<div style="color: black; padding: 20px; font-family: sans-serif;"><h2>Error</h2><p>Could not load content for prompt:</p><p><em>${prompt || ''}</em></p></div>`;
         }
-        if (promptInfo) {
-            promptInfo.textContent = `Error: Could not load content for "${prompt || ''}"`;
-            promptInfo.classList.remove('expanded', 'expandable');
+        if (promptInfoElement) {
+            promptInfoElement.textContent = `Error: Could not load content for "${prompt || ''}"`;
+            promptInfoElement.classList.remove('expanded', 'expandable');
         }
     }
 }
@@ -139,4 +155,98 @@ export function showFinalError(message) {
     if (p) p.textContent = message;
     if (spinner) spinner.style.display = 'none';
     loadingIndicator.classList.remove('hidden');
+}
+
+export function getCurrentFeedItem() {
+    const activeContainer = state.currentFeedMode === 'main' ? feedContainer : likedFeedContainer;
+    if (!activeContainer) return null;
+    const currentItemIndex = Math.round(activeContainer.scrollTop / window.innerHeight);
+    return activeContainer.children[currentItemIndex];
+}
+
+export function updateLikeButtonState() {
+    if (!likeButton) return;
+
+    if (state.currentFeedMode === 'liked') {
+        likeButton.textContent = '📚';
+        likeButton.classList.add('liked-feed-active');
+        likeButton.classList.remove('liked');
+        likeButton.title = "Right-click to return to main feed";
+        return;
+    }
+
+    likeButton.classList.remove('liked-feed-active');
+    likeButton.title = "Like (Left-click) / Toggle Liked Feed (Right-click)";
+
+    const currentItem = getCurrentFeedItem();
+    if (!currentItem) {
+        likeButton.textContent = '♡';
+        likeButton.classList.remove('liked');
+        return;
+    }
+
+    const itemId = currentItem.dataset.itemId;
+    if (isLiked(itemId)) {
+        likeButton.textContent = '❤️';
+        likeButton.classList.add('liked');
+    } else {
+        likeButton.textContent = '♡';
+        likeButton.classList.remove('liked');
+    }
+}
+
+function handleLikeClick() {
+    if (state.currentFeedMode === 'liked') return; // Can't like/unlike in liked feed
+    state.likedFeedBuilt = false; // Mark liked feed as dirty so it rebuilds
+
+    const currentItem = getCurrentFeedItem();
+    if (!currentItem || !currentItem.dataset.likeData) return;
+
+    const itemId = currentItem.dataset.itemId;
+    const itemData = JSON.parse(currentItem.dataset.likeData);
+
+    if (isLiked(itemId)) {
+        removeLike(itemId);
+    } else {
+        addLike(itemData);
+    }
+    updateLikeButtonState();
+}
+
+export function initializeControls(onFeedToggle) {
+    if (toggleControlsButton && controlsContainer) {
+        toggleControlsButton.addEventListener('click', () => {
+            const isCollapsed = controlsContainer.classList.toggle('collapsed');
+            document.body.classList.toggle('controls-hidden', isCollapsed);
+            if (isCollapsed) {
+                toggleControlsButton.textContent = '▶';
+                toggleControlsButton.title = 'Show controls';
+            } else {
+                toggleControlsButton.textContent = '◀';
+                toggleControlsButton.title = 'Hide controls';
+            }
+        });
+    }
+
+    if (lockButton) {
+        lockButton.addEventListener('click', () => {
+            state.isScrollLocked = !state.isScrollLocked;
+            const activeContainer = state.currentFeedMode === 'main' ? feedContainer : likedFeedContainer;
+
+            if (state.isScrollLocked) {
+                lockButton.textContent = '🔐';
+                lockButton.classList.add('locked');
+                activeContainer.style.overflowY = 'hidden';
+            } else {
+                lockButton.textContent = '🔒';
+                lockButton.classList.remove('locked');
+                activeContainer.style.overflowY = 'scroll';
+            }
+        });
+    }
+    
+    if (likeButton) {
+        likeButton.addEventListener('click', handleLikeClick);
+        likeButton.addEventListener('contextmenu', onFeedToggle);
+    }
 }
