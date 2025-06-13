@@ -153,8 +153,11 @@ export async function generateWebApp(prompt, existingHtml = null) {
         
         const aiKeywords = ['ai', 'llm', 'language model'];
         const ttsKeywords = ['tts', 'text to speech', 'speak', 'voice', 'narrate', 'read aloud', 'audiobook'];
+        const multiplayerKeywords = ['multiplayer', 'realtime', 'shared', 'together', 'co-op', 'versus'];
+        
         const promptContainsAIKeywords = aiKeywords.some(keyword => prompt.toLowerCase().includes(keyword));
         const promptContainsTTSKeywords = ttsKeywords.some(keyword => prompt.toLowerCase().includes(keyword));
+        const promptContainsMultiplayerKeywords = multiplayerKeywords.some(keyword => prompt.toLowerCase().includes(keyword));
 
         let systemInstructions;
         if (existingHtml) {
@@ -283,6 +286,12 @@ function requestTts(text, callback) {
 // ... Your application-specific code goes here ...
 \`\`\`
 `;
+        
+        if (promptContainsMultiplayerKeywords) {
+            systemInstructions += `
+This prompt involves multiplayer/realtime features. ${multiplayerScriptInstructions}`;
+        }
+        
         if (promptContainsAIKeywords) {
             systemInstructions += `
 This prompt involves AI. You have access to a language model. Please use the \`callLlm\` helper function from the template below to build your application.`;
