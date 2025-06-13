@@ -23,8 +23,22 @@ let currentFeedMode = 'main'; // 'main' or 'liked'
 let mainFeedScrollTop = 0;
 let likedFeedBuilt = false;
 
-async function regenerateItem(itemElement, prompt, project, author) {
-    console.log(`Regenerating item with prompt: "${prompt}"`);
+async function regenerateItem(itemElement, originalPrompt, project, author) {
+    const userInput = window.prompt("Modify the prompt to regenerate this item, or leave blank for a new variation:", originalPrompt);
+
+    if (userInput === null) {
+        console.log('Regeneration cancelled by user.');
+        return;
+    }
+
+    let newPrompt;
+    if (userInput.trim() === "" || userInput.trim() === originalPrompt) {
+        newPrompt = `${originalPrompt} (seed: ${Date.now()})`;
+    } else {
+        newPrompt = userInput.trim();
+    }
+    
+    console.log(`Regenerating item with prompt: "${newPrompt}"`);
     
     // Show a loading state on the specific item
     const promptInfo = itemElement.querySelector('.prompt-info');
@@ -36,18 +50,18 @@ async function regenerateItem(itemElement, prompt, project, author) {
         iframe.srcdoc = '<div style="display:flex;justify-content:center;align-items:center;height:100%;font-family:sans-serif;color:#888;"><h2>Regenerating...</h2></div>';
     }
 
-    // Call generateWebApp and update
-    const htmlContent = await generateWebApp(prompt);
-    updateFeedItem(itemElement, prompt, htmlContent, project, author);
-
     const feedItemContainer = itemElement.parentElement;
-    const itemId = feedItemContainer.dataset.itemId;
-    if (isLiked(itemId)) {
-        const updatedItemData = JSON.parse(feedItemContainer.dataset.likeData);
-        removeLike(itemId);
-        addLike(updatedItemData);
-        likedFeedBuilt = false; // Mark liked feed as dirty so it can be rebuilt with new content
-        console.log(`Updated liked item: ${itemId}`);
+    const oldItemId = feedItemContainer.dataset.itemId;
+
+    // Call generateWebApp and update
+    const htmlContent = await generateWebApp(newPrompt);
+    updateFeedItem(itemElement, newPrompt, htmlContent, project, author);
+
+    if (isLiked(oldItemId)) {
+        removeLike(oldItemId);
+        likedFeedBuilt = false; // Mark liked feed as dirty so it can be rebuilt
+        console.log(`Unliked old item after regeneration: ${oldItemId}`);
+        updateLikeButtonState();
     }
 }
 
