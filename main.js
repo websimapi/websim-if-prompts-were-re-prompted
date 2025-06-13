@@ -3,6 +3,7 @@ import { createFeedItemElement, updateFeedItem, hideLoading, showLoading, showFi
 import { getLikedItems, isLiked, addLike, removeLike } from './liked.js';
 
 const feedContainer = document.getElementById('feed-container');
+const likedFeedContainer = document.getElementById('liked-feed-container');
 const lockButton = document.getElementById('lock-button');
 const likeButton = document.getElementById('like-button');
 
@@ -17,28 +18,32 @@ let hasMoreFollowedProjects = true; // to know if we should keep fetching
 let processedProjectIds = new Set(); // for preventing duplicates
 let isScrollLocked = false;
 let currentFeedMode = 'main'; // 'main' or 'liked'
-let mainFeedStateCache = null; // This will store the state of the main feed
+let mainFeedScrollTop = 0;
+let likedFeedBuilt = false;
 
 function setupLockButton() {
     if (!lockButton) return;
 
     lockButton.addEventListener('click', () => {
         isScrollLocked = !isScrollLocked;
+        const activeContainer = currentFeedMode === 'main' ? feedContainer : likedFeedContainer;
+
         if (isScrollLocked) {
             lockButton.textContent = '🔐';
             lockButton.classList.add('locked');
-            feedContainer.style.overflowY = 'hidden';
+            activeContainer.style.overflowY = 'hidden';
         } else {
             lockButton.textContent = '🔒';
             lockButton.classList.remove('locked');
-            feedContainer.style.overflowY = 'scroll';
+            activeContainer.style.overflowY = 'scroll';
         }
     });
 }
 
 function getCurrentFeedItem() {
-    const currentItemIndex = Math.round(feedContainer.scrollTop / window.innerHeight);
-    return feedContainer.children[currentItemIndex];
+    const activeContainer = currentFeedMode === 'main' ? feedContainer : likedFeedContainer;
+    const currentItemIndex = Math.round(activeContainer.scrollTop / window.innerHeight);
+    return activeContainer.children[currentItemIndex];
 }
 
 function updateLikeButtonState() {
@@ -74,6 +79,7 @@ function updateLikeButtonState() {
 
 function handleLikeClick() {
     if (currentFeedMode === 'liked') return; // Can't like/unlike in liked feed
+    likedFeedBuilt = false; // Mark liked feed as dirty so it rebuilds
 
     const currentItem = getCurrentFeedItem();
     if (!currentItem || !currentItem.dataset.likeData) return;
@@ -106,39 +112,42 @@ async function showLikedFeed() {
     isFetching = true; // Prevent main feed logic during switch
     feedContainer.removeEventListener('scroll', handleScroll);
 
-    // Save main feed state
-    mainFeedStateCache = {
-        html: feedContainer.innerHTML,
-        scrollTop: feedContainer.scrollTop,
-        itemsQueue: [...itemsQueue],
-        followingCursor: followingCursor,
-        hasMoreFollowedProjects: hasMoreFollowedProjects,
-        processedProjectIds: new Set(processedProjectIds),
-    };
+    // Save main feed scroll position
+    mainFeedScrollTop = feedContainer.scrollTop;
 
-    feedContainer.innerHTML = '';
-    showLoading('Loading your liked items...');
+    if (!likedFeedBuilt) {
+        showLoading('Loading your liked items...');
+        likedFeedContainer.innerHTML = ''; // Clear previous just in case
 
-    const likedItems = getLikedItems().reverse(); // Show most recent likes first
-    if (likedItems.length === 0) {
-        const emptyState = document.createElement('div');
-        emptyState.className = 'feed-item';
-        emptyState.innerHTML = `<div class="feed-item-content" style="justify-content: center; align-items: center; text-align: center; padding: 20px; font-family: sans-serif;">
-            <h2>No Liked Items Yet</h2>
-            <p>In the main feed, left-click the heart icon (♡) to save an item here.</p>
-            <p>Right-click the book icon (📚) to return to the main feed.</p>
-        </div>`;
-        feedContainer.appendChild(emptyState);
-    } else {
-        for (const likedItem of likedItems) {
-            const { prompt, htmlContent, project, author } = likedItem;
-            const itemElement = createFeedItemElement(author, project);
-            updateFeedItem(itemElement, prompt, htmlContent, project, author);
+        const likedItems = getLikedItems().reverse(); // Show most recent likes first
+        if (likedItems.length === 0) {
+            const emptyState = document.createElement('div');
+            emptyState.className = 'feed-item';
+            emptyState.innerHTML = `<div class="feed-item-content" style="justify-content: center; align-items: center; text-align: center; padding: 20px; font-family: sans-serif;">
+                <h2>No Liked Items Yet</h2>
+                <p>In the main feed, left-click the heart icon (♡) to save an item here.</p>
+                <p>Right-click the book icon (📚) to return to the main feed.</p>
+            </div>`;
+            likedFeedContainer.appendChild(emptyState);
+        } else {
+            for (const likedItem of likedItems) {
+                const { prompt, htmlContent, project, author } = likedItem;
+                const itemElement = createFeedItemElement(author, project, likedFeedContainer);
+                updateFeedItem(itemElement, prompt, htmlContent, project, author);
+            }
         }
+        likedFeedBuilt = true;
+        hideLoading();
     }
     
-    feedContainer.scrollTop = 0; // Scroll to top
-    hideLoading();
+    feedContainer.style.display = 'none';
+    likedFeedContainer.style.display = 'block';
+
+    // Handle scroll lock state
+    feedContainer.style.overflowY = 'scroll'; // always unlock hidden container
+    likedFeedContainer.style.overflowY = isScrollLocked ? 'hidden' : 'scroll';
+    
+    likedFeedContainer.scrollTop = 0; // Scroll to top
     updateLikeButtonState();
     isFetching = false; // Allow toggling back
 }
@@ -146,22 +155,19 @@ async function showLikedFeed() {
 async function showMainFeed() {
     currentFeedMode = 'main';
     console.log('Switching to main feed.');
-
-    if (!mainFeedStateCache) {
-        console.error("Cannot switch to main feed: cache is empty.");
-        return;
-    }
     
     showLoading('Returning to main feed...');
 
-    // Restore from cache
-    feedContainer.innerHTML = mainFeedStateCache.html;
-    itemsQueue = mainFeedStateCache.itemsQueue;
-    followingCursor = mainFeedStateCache.followingCursor;
-    hasMoreFollowedProjects = mainFeedStateCache.hasMoreFollowedProjects;
-    processedProjectIds = mainFeedStateCache.processedProjectIds;
+    // Toggle visibility
+    likedFeedContainer.style.display = 'none';
+    feedContainer.style.display = 'block';
+
+    // Handle scroll lock state
+    likedFeedContainer.style.overflowY = 'scroll'; // always unlock hidden container
+    feedContainer.style.overflowY = isScrollLocked ? 'hidden' : 'scroll';
     
-    feedContainer.scrollTop = mainFeedStateCache.scrollTop;
+    // Restore scroll position
+    feedContainer.scrollTop = mainFeedScrollTop;
     
     hideLoading();
     feedContainer.addEventListener('scroll', handleScroll, { passive: true });
@@ -264,7 +270,7 @@ async function createAndAppendItem() {
 
     if (item.type === 'generated') {
         const prompt = item.data;
-        const itemElement = createFeedItemElement(user, null);
+        const itemElement = createFeedItemElement(user, null, feedContainer);
         const htmlContent = await generateWebApp(prompt);
         updateFeedItem(itemElement, prompt, htmlContent, null, user);
     } else if (item.type === 'project') {
@@ -272,7 +278,7 @@ async function createAndAppendItem() {
         const author = projectData.project.created_by;
         const project = projectData.project;
         
-        const itemElement = createFeedItemElement(author, project);
+        const itemElement = createFeedItemElement(author, project, feedContainer);
         
         const prompt = projectData.site.prompt.text;
         const htmlContent = await generateWebApp(prompt);

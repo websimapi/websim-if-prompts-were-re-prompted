@@ -1,7 +1,7 @@
 const feedContainer = document.getElementById('feed-container');
 const loadingIndicator = document.getElementById('loading');
 
-export function createFeedItemElement(user, project) {
+export function createFeedItemElement(user, project, targetContainer) {
     const itemContent = document.createElement('div');
     itemContent.className = 'feed-item-content';
 
@@ -69,7 +69,7 @@ export function createFeedItemElement(user, project) {
         itemContent.appendChild(userInfo);
     }
 
-    feedContainer.appendChild(containerElement);
+    targetContainer.appendChild(containerElement);
     return itemContent;
 }
 
