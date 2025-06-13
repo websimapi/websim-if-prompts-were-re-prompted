@@ -17,6 +17,7 @@ let hasMoreFollowedProjects = true; // to know if we should keep fetching
 let processedProjectIds = new Set(); // for preventing duplicates
 let isScrollLocked = false;
 let currentFeedMode = 'main'; // 'main' or 'liked'
+let mainFeedStateCache = null; // This will store the state of the main feed
 
 function setupLockButton() {
     if (!lockButton) return;
@@ -105,6 +106,16 @@ async function showLikedFeed() {
     isFetching = true; // Prevent main feed logic during switch
     feedContainer.removeEventListener('scroll', handleScroll);
 
+    // Save main feed state
+    mainFeedStateCache = {
+        html: feedContainer.innerHTML,
+        scrollTop: feedContainer.scrollTop,
+        itemsQueue: [...itemsQueue],
+        followingCursor: followingCursor,
+        hasMoreFollowedProjects: hasMoreFollowedProjects,
+        processedProjectIds: new Set(processedProjectIds),
+    };
+
     feedContainer.innerHTML = '';
     showLoading('Loading your liked items...');
 
@@ -135,35 +146,29 @@ async function showLikedFeed() {
 async function showMainFeed() {
     currentFeedMode = 'main';
     console.log('Switching to main feed.');
-    showLoading('Returning to main feed...');
-    feedContainer.innerHTML = '';
 
-    // Reset state for main feed
-    itemsQueue = [];
-    followingCursor = null;
-    hasMoreFollowedProjects = true;
-    processedProjectIds.clear();
-    isFetching = false;
-
-    // Re-initialize
-    await fetchAndQueueItems();
-
-    if (itemsQueue.length === 0) {
-        showFinalError('Could not generate feed. Please try again later.');
+    if (!mainFeedStateCache) {
+        console.error("Cannot switch to main feed: cache is empty.");
         return;
     }
-
-    const initialItemsCount = Math.min(MIN_AHEAD_BUFFER, itemsQueue.length);
-    const initialPromises = [];
-    for (let i = 0; i < initialItemsCount; i++) {
-        initialPromises.push(createAndAppendItem());
-    }
-    await Promise.all(initialPromises);
     
-    feedContainer.scrollTop = 0;
+    showLoading('Returning to main feed...');
+
+    // Restore from cache
+    feedContainer.innerHTML = mainFeedStateCache.html;
+    itemsQueue = mainFeedStateCache.itemsQueue;
+    followingCursor = mainFeedStateCache.followingCursor;
+    hasMoreFollowedProjects = mainFeedStateCache.hasMoreFollowedProjects;
+    processedProjectIds = mainFeedStateCache.processedProjectIds;
+    
+    feedContainer.scrollTop = mainFeedStateCache.scrollTop;
+    
     hideLoading();
     feedContainer.addEventListener('scroll', handleScroll, { passive: true });
     updateLikeButtonState();
+    
+    // Allow fetching again for the main feed
+    isFetching = false;
 }
 
 function setupLikeButton() {
