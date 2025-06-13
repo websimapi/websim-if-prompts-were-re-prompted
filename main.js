@@ -102,7 +102,7 @@ async function handleFeedToggle(e) {
 async function showLikedFeed() {
     currentFeedMode = 'liked';
     console.log('Switching to liked feed.');
-    isFetching = true; // Prevent main feed logic
+    isFetching = true; // Prevent main feed logic during switch
     feedContainer.removeEventListener('scroll', handleScroll);
 
     feedContainer.innerHTML = '';
@@ -129,6 +129,7 @@ async function showLikedFeed() {
     feedContainer.scrollTop = 0; // Scroll to top
     hideLoading();
     updateLikeButtonState();
+    isFetching = false; // Allow toggling back
 }
 
 async function showMainFeed() {
