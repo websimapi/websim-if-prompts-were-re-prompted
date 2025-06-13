@@ -6,6 +6,8 @@ const feedContainer = document.getElementById('feed-container');
 const likedFeedContainer = document.getElementById('liked-feed-container');
 const lockButton = document.getElementById('lock-button');
 const likeButton = document.getElementById('like-button');
+const controlsContainer = document.getElementById('top-right-controls');
+const toggleControlsButton = document.getElementById('toggle-controls-button');
 
 const MIN_AHEAD_BUFFER = 7;
 const BATCH_SIZE = 10;
@@ -20,6 +22,21 @@ let isScrollLocked = false;
 let currentFeedMode = 'main'; // 'main' or 'liked'
 let mainFeedScrollTop = 0;
 let likedFeedBuilt = false;
+
+function setupControlsToggle() {
+    if (!toggleControlsButton || !controlsContainer) return;
+
+    toggleControlsButton.addEventListener('click', () => {
+        const isCollapsed = controlsContainer.classList.toggle('collapsed');
+        if (isCollapsed) {
+            toggleControlsButton.textContent = '▶';
+            toggleControlsButton.title = 'Show controls';
+        } else {
+            toggleControlsButton.textContent = '◀';
+            toggleControlsButton.title = 'Hide controls';
+        }
+    });
+}
 
 function setupLockButton() {
     if (!lockButton) return;
@@ -308,6 +325,7 @@ async function handleScroll() {
 }
 
 async function main() {
+    setupControlsToggle();
     setupLockButton();
     setupLikeButton();
     try {
