@@ -152,7 +152,9 @@ export async function generateWebApp(prompt) {
         console.log(`Generating web app for prompt: "${prompt}"`);
         
         const aiKeywords = ['ai', 'llm', 'language model'];
+        const ttsKeywords = ['tts', 'text to speech', 'speak', 'voice', 'narrate', 'read aloud', 'audiobook'];
         const promptContainsAIKeywords = aiKeywords.some(keyword => prompt.toLowerCase().includes(keyword));
+        const promptContainsTTSKeywords = ttsKeywords.some(keyword => prompt.toLowerCase().includes(keyword));
 
         let systemInstructions = `You are an expert web developer specializing in creating single-file, interactive web experiences.
 Generate a complete, self-contained HTML document based on the user's prompt.
@@ -163,17 +165,18 @@ The JavaScript should make the experience interactive and engaging.
 Keep the code concise and creative. Do not use external libraries or assets.`;
 
         const unifiedScriptInstructions = `
-Your script can communicate with the parent window to request services like image generation or language model completions. Below is a template for a robust message handler.
+Your script can communicate with the parent window to request services like image generation, language model completions, or text-to-speech. Below is a template for a robust message handler.
 
 \`\`\`javascript
 // --- Start of script template ---
 
-// Use a Map to track callbacks for LLM requests
+// Use Maps to track callbacks for async requests
 const llmCallbacks = new Map();
+const ttsCallbacks = new Map();
 
 // Unified message handler
 window.addEventListener('message', (event) => {
-  const { type, requestId, response, error, imageId, imageUrl } = event.data || {};
+  const { type, requestId, response, error, imageId, imageUrl, audioUrl } = event.data || {};
 
   // Handler for LLM responses
   if ((type === 'llm-response' || type === 'llm-error') && requestId && llmCallbacks.has(requestId)) {
@@ -184,6 +187,18 @@ window.addEventListener('message', (event) => {
       callback(error, null);
     }
     llmCallbacks.delete(requestId); // Clean up
+    return;
+  }
+  
+  // Handler for TTS responses
+  if ((type === 'tts-generated' || type === 'tts-error') && requestId && ttsCallbacks.has(requestId)) {
+    const callback = ttsCallbacks.get(requestId);
+    if (type === 'tts-generated') {
+      callback(null, audioUrl);
+    } else {
+      callback(error, null);
+    }
+    ttsCallbacks.delete(requestId);
     return;
   }
 
@@ -228,20 +243,39 @@ function callLlm(messages, callback) {
   }, '*');
 }
 
+/**
+ * Requests text-to-speech synthesis for a given string.
+ * @param {string} text - The text to be synthesized.
+ * @param {Function} callback - A function to call with the result, in the form (error, audioUrl).
+ */
+function requestTts(text, callback) {
+    const requestId = 'tts-' + Date.now() + '-' + Math.random();
+    ttsCallbacks.set(requestId, callback);
+    window.parent.postMessage({
+        type: 'request-tts',
+        text: text,
+        requestId: requestId,
+    }, '*');
+}
+
 // --- End of script template ---
 // ... Your application-specific code goes here ...
 \`\`\`
 `;
-
         if (promptContainsAIKeywords) {
             systemInstructions += `
 This prompt involves AI. You have access to a language model. Please use the \`callLlm\` helper function from the template below to build your application.`;
-            systemInstructions += unifiedScriptInstructions;
-        } else {
-            systemInstructions += `
-IMPORTANT: If you use <img> tags, use the \`handleImageError\` function from the template below to handle broken images.`;
-            systemInstructions += unifiedScriptInstructions;
         }
+        
+        if (promptContainsTTSKeywords) {
+            systemInstructions += `
+This prompt involves Text-to-Speech. You have access to a TTS service. Please use the \`requestTts\` helper function from the template below to build your application.`;
+        }
+
+        systemInstructions += `
+IMPORTANT: If you use <img> tags, always include an \`id\` attribute and use the \`onerror="handleImageError(this)"\` attribute to handle broken images. The script template below includes the necessary helper function.`;
+        
+        systemInstructions += unifiedScriptInstructions;
 
         systemInstructions += `
 Example of an image tag: <img src="some-url.jpg" alt="A beautiful sunset" id="image-1" onerror="handleImageError(this)">
@@ -257,6 +291,15 @@ function talkToCat(whatToSay) {
         // update UI with 'response'
     });
 }
+\`\`\`
+
+Example of using TTS:
+\`\`\`javascript
+requestTts('Hello world!', (err, audioUrl) => {
+    if (err) { console.error(err); return; }
+    const audio = new Audio(audioUrl);
+    audio.play();
+});
 \`\`\`
 
 Respond ONLY with a JSON object following this schema: { "html": "<your single file html content>" }`;

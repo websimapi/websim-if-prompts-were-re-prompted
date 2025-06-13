@@ -23,6 +23,34 @@ let currentFeedMode = 'main'; // 'main' or 'liked'
 let mainFeedScrollTop = 0;
 let likedFeedBuilt = false;
 
+async function regenerateItem(itemElement, prompt, project, author) {
+    console.log(`Regenerating item with prompt: "${prompt}"`);
+    
+    // Show a loading state on the specific item
+    const promptInfo = itemElement.querySelector('.prompt-info');
+    if (promptInfo) {
+        promptInfo.textContent = 'Regenerating...';
+    }
+    const iframe = itemElement.querySelector('.sandbox-frame');
+    if (iframe) {
+        iframe.srcdoc = '<div style="display:flex;justify-content:center;align-items:center;height:100%;font-family:sans-serif;color:#888;"><h2>Regenerating...</h2></div>';
+    }
+
+    // Call generateWebApp and update
+    const htmlContent = await generateWebApp(prompt);
+    updateFeedItem(itemElement, prompt, htmlContent, project, author);
+
+    const feedItemContainer = itemElement.parentElement;
+    const itemId = feedItemContainer.dataset.itemId;
+    if (isLiked(itemId)) {
+        const updatedItemData = JSON.parse(feedItemContainer.dataset.likeData);
+        removeLike(itemId);
+        addLike(updatedItemData);
+        likedFeedBuilt = false; // Mark liked feed as dirty so it can be rebuilt with new content
+        console.log(`Updated liked item: ${itemId}`);
+    }
+}
+
 function setupControlsToggle() {
     if (!toggleControlsButton || !controlsContainer) return;
 
@@ -151,6 +179,16 @@ async function showLikedFeed() {
             for (const likedItem of likedItems) {
                 const { prompt, htmlContent, project, author } = likedItem;
                 const itemElement = createFeedItemElement(author, project, likedFeedContainer);
+                
+                const regenerateButton = itemElement.querySelector('.regenerate-button');
+                if (regenerateButton) {
+                    regenerateButton.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        regenerateItem(itemElement, prompt, project, author);
+                    });
+                }
+                
                 updateFeedItem(itemElement, prompt, htmlContent, project, author);
             }
         }
@@ -289,6 +327,16 @@ async function createAndAppendItem() {
     if (item.type === 'generated') {
         const prompt = item.data;
         const itemElement = createFeedItemElement(user, null, feedContainer);
+        
+        const regenerateButton = itemElement.querySelector('.regenerate-button');
+        if (regenerateButton) {
+            regenerateButton.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                regenerateItem(itemElement, prompt, null, user);
+            });
+        }
+        
         const htmlContent = await generateWebApp(prompt);
         updateFeedItem(itemElement, prompt, htmlContent, null, user);
     } else if (item.type === 'project') {
@@ -299,6 +347,16 @@ async function createAndAppendItem() {
         const itemElement = createFeedItemElement(author, project, feedContainer);
         
         const prompt = projectData.site.prompt.text;
+
+        const regenerateButton = itemElement.querySelector('.regenerate-button');
+        if (regenerateButton) {
+            regenerateButton.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                regenerateItem(itemElement, prompt, project, author);
+            });
+        }
+
         const htmlContent = await generateWebApp(prompt);
         
         updateFeedItem(itemElement, prompt, htmlContent, project, author);

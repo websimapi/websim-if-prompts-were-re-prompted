@@ -5,6 +5,12 @@ export function createFeedItemElement(user, project, targetContainer) {
     const itemContent = document.createElement('div');
     itemContent.className = 'feed-item-content';
 
+    const regenerateButton = document.createElement('button');
+    regenerateButton.className = 'regenerate-button';
+    regenerateButton.innerHTML = '🔄';
+    regenerateButton.title = 'Regenerate this item';
+    itemContent.appendChild(regenerateButton);
+
     let containerElement;
 
     if (project) {
