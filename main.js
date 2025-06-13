@@ -537,3 +537,10 @@ window.addEventListener('message', async (event) => {
             break;
     }
 });
+
+// Add keydown listener to prevent scrolling when locked
+window.addEventListener('keydown', (event) => {
+    if (isScrollLocked && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+        event.preventDefault();
+    }
+});
