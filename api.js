@@ -147,7 +147,7 @@ export async function fetchFollowingProjects(currentUser, count, afterCursor = n
     }
 }
 
-export async function generateWebApp(prompt) {
+export async function generateWebApp(prompt, existingHtml = null) {
     try {
         console.log(`Generating web app for prompt: "${prompt}"`);
         
@@ -156,13 +156,34 @@ export async function generateWebApp(prompt) {
         const promptContainsAIKeywords = aiKeywords.some(keyword => prompt.toLowerCase().includes(keyword));
         const promptContainsTTSKeywords = ttsKeywords.some(keyword => prompt.toLowerCase().includes(keyword));
 
-        let systemInstructions = `You are an expert web developer specializing in creating single-file, interactive web experiences.
+        let systemInstructions;
+        if (existingHtml) {
+            systemInstructions = `You are an expert web developer specializing in modifying existing single-file, interactive web experiences.
+The user wants to change an existing web app.
+Here is the complete current HTML for the app:
+\`\`\`html
+${existingHtml}
+\`\`\`
+
+Your task is to modify this HTML based on the user's request.
+The user's request is: "${prompt}".
+
+Generate a complete, self-contained HTML document with the modifications.
+The HTML should include all necessary CSS within a <style> tag and all JavaScript within a <script> tag.
+Do NOT include <html>, <head>, or <body> tags. The code you generate will be placed inside the body of an iframe.
+Ensure the CSS makes the content fill the available space and is visually appealing. Use modern CSS like flexbox or grid.
+The JavaScript should make the experience interactive and engaging.
+Keep the code concise and creative. Do not use external libraries or assets.
+Your response should be the FULL new HTML content, not just the changes.`;
+        } else {
+            systemInstructions = `You are an expert web developer specializing in creating single-file, interactive web experiences.
 Generate a complete, self-contained HTML document based on the user's prompt.
 The HTML should include all necessary CSS within a <style> tag and all JavaScript within a <script> tag.
 Do NOT include <html>, <head>, or <body> tags. The code you generate will be placed inside the body of an iframe.
 Ensure the CSS makes the content fill the available space and is visually appealing. Use modern CSS like flexbox or grid.
 The JavaScript should make the experience interactive and engaging.
 Keep the code concise and creative. Do not use external libraries or assets.`;
+        }
 
         const unifiedScriptInstructions = `
 Your script can communicate with the parent window to request services like image generation, language model completions, or text-to-speech. Below is a template for a robust message handler.

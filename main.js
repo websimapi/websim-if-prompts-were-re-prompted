@@ -46,6 +46,8 @@ async function regenerateItem(itemElement, originalPrompt, project, author) {
         promptInfo.textContent = 'Regenerating...';
     }
     const iframe = itemElement.querySelector('.sandbox-frame');
+    const existingHtml = iframe ? iframe.srcdoc : null; // Extract current code
+
     if (iframe) {
         iframe.srcdoc = '<div style="display:flex;justify-content:center;align-items:center;height:100%;font-family:sans-serif;color:#888;"><h2>Regenerating...</h2></div>';
     }
@@ -54,7 +56,7 @@ async function regenerateItem(itemElement, originalPrompt, project, author) {
     const oldItemId = feedItemContainer.dataset.itemId;
 
     // Call generateWebApp and update
-    const htmlContent = await generateWebApp(newPrompt);
+    const htmlContent = await generateWebApp(newPrompt, existingHtml);
     updateFeedItem(itemElement, newPrompt, htmlContent, project, author);
 
     if (isLiked(oldItemId)) {
