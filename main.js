@@ -28,6 +28,7 @@ function setupControlsToggle() {
 
     toggleControlsButton.addEventListener('click', () => {
         const isCollapsed = controlsContainer.classList.toggle('collapsed');
+        document.body.classList.toggle('controls-hidden', isCollapsed);
         if (isCollapsed) {
             toggleControlsButton.textContent = '▶';
             toggleControlsButton.title = 'Show controls';

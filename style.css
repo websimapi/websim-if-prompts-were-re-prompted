@@ -59,6 +59,7 @@ html, body {
     -webkit-backdrop-filter: blur(5px);
     border: 1px solid rgba(255, 255, 255, 0.1);
     transition: all 0.3s ease-in-out;
+    opacity: 1;
 }
 
 .prompt-info.expandable {
@@ -77,6 +78,8 @@ html, body {
     border-radius: 20px;
     backdrop-filter: blur(5px);
     -webkit-backdrop-filter: blur(5px);
+    opacity: 1;
+    transition: opacity 0.3s ease-in-out;
 }
 
 .user-profile-link {
@@ -139,12 +142,19 @@ html, body {
     100% { transform: rotate(360deg); }
 }
 
+body.controls-hidden .prompt-info,
+body.controls-hidden .user-info {
+    opacity: 0;
+    pointer-events: none;
+}
+
 #top-right-controls {
     position: fixed;
     top: 20px;
     right: 20px;
     z-index: 1001;
     display: flex;
+    transition: right 0.3s ease-in-out;
 }
 
 #top-right-controls > button + button {
@@ -179,6 +189,10 @@ html, body {
     transform: scale(1.1);
 }
 
+#top-right-controls.collapsed {
+    right: 10px;
+}
+
 #top-right-controls.collapsed #like-button,
 #top-right-controls.collapsed #lock-button {
     width: 0;
@@ -187,6 +201,12 @@ html, body {
     padding-right: 0;
     margin-left: 0;
     pointer-events: none;
+}
+
+#top-right-controls.collapsed #toggle-controls-button {
+    width: 30px;
+    height: 30px;
+    font-size: 16px;
 }
 
 #lock-button.locked {
